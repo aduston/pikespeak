@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pike's Peak</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="game-container">
+        <h1>Pike's Peak</h1>
+        <div class="game-board" id="game-board">
+        </div>
+        <div class="controls">
+            <div class="instructions">
+                <p>Use LEFT arrow to raise blue ramps, RIGHT arrow to raise green ramps</p>
+                <p>Press SPACE to launch the ball</p>
+                <p>Get the ball to the top slot!</p>
+            </div>
+            <button id="launch-btn">Launch Ball</button>
+            <button id="reset-btn">Reset Game</button>
+        </div>
+        <div class="game-status">
+            <div id="status-message">Press SPACE or click Launch Ball to start!</div>
+        </div>
+    </div>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js"
+      }
+    }
+    </script>
+    <script type="module" src="dist/game.js"></script>
+</body>
+</html>
