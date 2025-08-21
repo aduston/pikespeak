@@ -7,6 +7,11 @@ const RAMP_WIDTH_SHRINKAGE_RATIO = 0.5;
 const NUM_RAMPS = 8;
 const RAMP_SLOPE = 20;
 const BACKWARD_SLOPE = 10;
+/**
+ * Width difference between front and rear of each ramp divided by 2 - represents how much narrower
+ * the rear is compared to the front, split evenly on both left and right sides
+ */
+const X_MARGIN = RAMP_WIDTH * (1 - RAMP_WIDTH_SHRINKAGE_RATIO) / (NUM_RAMPS - 1) / 2;
 
 enum RampType {
     LIGHT_BLUE = 0x87CEEB,
@@ -79,8 +84,6 @@ function createRamp(ramp_index: number): THREE.Group {
     const frontWidth = RAMP_WIDTH * frontWidthRatio;
     const rearWidth = RAMP_WIDTH * rearWidthRatio;
 
-    const xMargin = (frontWidth - rearWidth) / 2;
-
     // Calculate front left and right heights based on ramp type and slope
     let frontLeftHeight: number, frontRightHeight: number;
     if (color === RampType.LIGHT_BLUE) {
@@ -94,12 +97,10 @@ function createRamp(ramp_index: number): THREE.Group {
     // rampSlope is the increase in ramp height per unit of width, going left to right.
     const rampSlope = (frontRightHeight - frontLeftHeight) / frontWidth;
 
-    const frontLeftHeightAtXMargin = frontLeftHeight + rampSlope * xMargin;
-    const frontRightHeightAtXMargin = frontRightHeight - rampSlope * xMargin;
+    const frontLeftHeightAtXMargin = frontLeftHeight + rampSlope * X_MARGIN;
+    const frontRightHeightAtXMargin = frontRightHeight - rampSlope * X_MARGIN;
 
     // Calculate rear heights to ensure top surface is planar
-    // For a planar surface, we need to maintain the same left-right slope at the back
-    // So we subtract BACKWARD_SLOPE from both sides equally
     const rearLeftHeight = frontLeftHeightAtXMargin - BACKWARD_SLOPE;
     const rearRightHeight = frontRightHeightAtXMargin - BACKWARD_SLOPE;
 
