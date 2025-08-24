@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SUBTRACTION, ADDITION, Brush, Evaluator } from 'three-bvh-csg';
 import { 
     RAMP_THICKNESS, 
     RAMP_WIDTH, 
@@ -11,6 +12,8 @@ import {
 const WALL_THICKNESS = 8;
 const WALL_HEIGHT = 80;
 const WALL_COLOR = 0xD3D3D3; // Light grey color for walls
+const SLOT_HEIGHT_MARGIN = 40; // Extra height added to slots to ensure they cut through walls
+const SLOT_WIDTH_MARGIN = 10; // Extra width added to slots for clearance
 
 enum WallSide {
     LEFT = 0,
@@ -77,6 +80,46 @@ function createSideWallGeometry(side: WallSide): THREE.BufferGeometry {
     return geometry;
 }
 
+function createWinningSlotGeometry(): THREE.BoxGeometry {
+    // Create a winning slot sized for the rear wall
+    const slotWidth = RAMP_THICKNESS;
+    const slotHeight = RAMP_HEIGHT + NUM_RAMPS * RAMP_SLOPE + SLOT_HEIGHT_MARGIN;
+    return new THREE.BoxGeometry(slotWidth, slotHeight, WALL_THICKNESS + 10);
+}
+
+function createRearWallWithSlot(): THREE.Mesh {
+    // Create base rear wall geometry
+    const baseGeometry = createRearWallGeometry();
+    ensureUVAttributes(baseGeometry);
+    
+    // Create and position the winning slot
+    const slotGeometry = createWinningSlotGeometry();
+    const slotBrush = new Brush(slotGeometry);
+    
+    // Position slot in center of rear wall
+    const backZ = -RAMP_THICKNESS * NUM_RAMPS;
+    slotBrush.position.set(
+        0, // Centered horizontally
+        slotGeometry.parameters.height / 2, // Centered vertically 
+        backZ // At the rear wall position
+    );
+    slotBrush.updateMatrixWorld();
+    
+    // Cut the slot from the wall
+    const evaluator = new Evaluator();
+    const wallBrush = new Brush(baseGeometry);
+    const resultBrush = new Brush(baseGeometry.clone());
+    evaluator.evaluate(wallBrush, slotBrush, SUBTRACTION, resultBrush);
+    
+    // Create final mesh
+    const material = new THREE.MeshLambertMaterial({ 
+        color: WALL_COLOR,
+        flatShading: true
+    });
+    
+    return new THREE.Mesh(resultBrush.geometry, material);
+}
+
 function createRearWallGeometry(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     
@@ -126,27 +169,108 @@ function createRearWallGeometry(): THREE.BufferGeometry {
     return geometry;
 }
 
-export function createWalls(): THREE.Group {
-    const wallGroup = new THREE.Group();
+function createSlotCutoutGeometry(rampIndex: number): THREE.BoxGeometry {
+    // Calculate dimensions for this specific ramp
+    const frontWidthRatio = 1 - (rampIndex / (NUM_RAMPS - 1)) * (1 - RAMP_WIDTH_SHRINKAGE_RATIO);
     
-    // Create left and right walls
-    [WallSide.LEFT, WallSide.RIGHT].forEach(side => {
-        const wallGeometry = createSideWallGeometry(side);
-        const wallMaterial = new THREE.MeshLambertMaterial({ 
-            color: WALL_COLOR,
-            flatShading: true
-        });
-        const wallMesh = new THREE.Mesh(wallGeometry, wallMaterial);
-        wallGroup.add(wallMesh);
-    });
+    const frontWidth = RAMP_WIDTH * frontWidthRatio;
     
-    // Create rear wall
-    const rearWallGeometry = createRearWallGeometry();
-    const rearWallMaterial = new THREE.MeshLambertMaterial({ 
+    // Always use rectangular BoxGeometry for slots - much simpler
+    const slotWidth = frontWidth + SLOT_WIDTH_MARGIN;
+    const slotHeight = RAMP_HEIGHT + (rampIndex + 1) * RAMP_SLOPE + SLOT_HEIGHT_MARGIN;
+    
+    return new THREE.BoxGeometry(slotWidth, slotHeight, RAMP_THICKNESS);
+}
+
+function ensureUVAttributes(geometry: THREE.BufferGeometry): void {
+    if (!geometry.attributes.uv) {
+        geometry.computeBoundingBox();
+        const uvs: number[] = [];
+        const positions = geometry.attributes.position.array;
+        for (let i = 0; i < positions.length; i += 3) {
+            uvs.push(0.5, 0.5); // Simple UV mapping
+        }
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    }
+}
+
+function shouldCutSlotInWall(rampIndex: number, side: WallSide): boolean {
+    return (rampIndex % 2 === 1 && side === WallSide.RIGHT) || 
+           (rampIndex % 2 === 0 && side === WallSide.LEFT);
+}
+
+function createPositionedSlotBrush(rampIndex: number, side: WallSide): Brush {
+    const slotGeometry = createSlotCutoutGeometry(rampIndex);
+    const slotBrush = new Brush(slotGeometry);
+    
+    // Position the slot at the rear of the specific ramp
+    const rampZ = -rampIndex * RAMP_THICKNESS;
+    const rampSide = side === WallSide.RIGHT ? 1 : -1;
+    const halfWidth = RAMP_WIDTH / 2;
+    
+    slotBrush.position.set(
+        rampSide * halfWidth, // X position at the wall
+        slotGeometry.parameters.height / 2, // Y position (center of slot height)
+        rampZ - RAMP_THICKNESS / 2 // Z position at front of ramp
+    );
+    slotBrush.updateMatrixWorld();
+    
+    return slotBrush;
+}
+
+function cutSlotsInWall(baseGeometry: THREE.BufferGeometry, side: WallSide): THREE.BufferGeometry {
+    const evaluator = new Evaluator();
+    let currentWallGeometry = baseGeometry.clone();
+    
+    for (let rampIndex = 1; rampIndex < NUM_RAMPS; rampIndex++) {
+        if (shouldCutSlotInWall(rampIndex, side)) {
+            // Ensure geometry has UV attributes for CSG
+            ensureUVAttributes(currentWallGeometry);
+            
+            // Create fresh brushes for each operation
+            const freshWallBrush = new Brush(currentWallGeometry);
+            const slotBrush = createPositionedSlotBrush(rampIndex, side);
+            
+            // Subtract slot from wall
+            const resultBrush = new Brush(currentWallGeometry.clone());
+            evaluator.evaluate(freshWallBrush, slotBrush, SUBTRACTION, resultBrush);
+            
+            // Update current geometry for next iteration
+            currentWallGeometry = resultBrush.geometry.clone();
+        }
+    }
+    
+    return currentWallGeometry;
+}
+
+function createSideWallWithSlots(side: WallSide): THREE.Mesh {
+    // Create the base wall geometry
+    const baseGeometry = createSideWallGeometry(side);
+    ensureUVAttributes(baseGeometry);
+    
+    // Cut slots in the wall
+    const finalGeometry = cutSlotsInWall(baseGeometry, side);
+    
+    // Create and return the final mesh
+    const material = new THREE.MeshLambertMaterial({ 
         color: WALL_COLOR,
         flatShading: true
     });
-    const rearWallMesh = new THREE.Mesh(rearWallGeometry, rearWallMaterial);
+    
+    return new THREE.Mesh(finalGeometry, material);
+}
+
+export function createWalls(): THREE.Group {
+    const wallGroup = new THREE.Group();
+    
+    // Create left and right walls with slots cut out
+    [WallSide.LEFT, WallSide.RIGHT].forEach(side => {
+        const wallMesh = createSideWallWithSlots(side);
+        wallGroup.add(wallMesh);
+    });
+    
+    // Create rear wall with winning slot
+    const rearWallMesh = createRearWallWithSlot();
     wallGroup.add(rearWallMesh);
     
     return wallGroup;
