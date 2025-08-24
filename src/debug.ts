@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGameScene } from './game.js';
+import { createGameScene } from './game';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 console.log('Debug script loaded');
