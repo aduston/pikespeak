@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { CSG } from 'three-csg-ts';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 const RAMP_THICKNESS = 30;
 const RAMP_WIDTH = 250;
 const RAMP_HEIGHT = 40;
 const RAMP_WIDTH_SHRINKAGE_RATIO = 0.5;
 const NUM_RAMPS = 8;
-const RAMP_SLOPE = 20;
-const BACKWARD_SLOPE = 10;
+const RAMP_SLOPE = 10;
+const BACKWARD_SLOPE = 5;
+const WALL_HEIGHT = 80; // Height of the side walls above the ramp surface
+const WALL_THICKNESS = 8; // Thickness of the wall material
+const WALL_COLOR = 0xF5F5DC; // Light beige color for walls (like the vintage game)
 /**
  * Width difference between front and rear of each ramp divided by 2 - represents how much narrower
  * the rear is compared to the front, split evenly on both left and right sides
@@ -18,35 +23,27 @@ enum RampType {
     MINT_GREEN = 0x98FB98
 }
 
-let scene: THREE.Scene;
-let camera: THREE.PerspectiveCamera;
-let renderer: THREE.WebGLRenderer;
-let ramps: THREE.Group[];
 
-function createTrapezoidGeometry(frontWidth: number, rearWidth: number, frontLeftHeight: number, frontRightHeight: number, rearLeftHeight: number, rearRightHeight: number, depth: number): THREE.BufferGeometry {
+
+function createRampGeometry(frontWidth: number, rearWidth: number, frontLeftHeight: number, frontRightHeight: number, rearLeftHeight: number, rearRightHeight: number, depth: number): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     
     const halfFrontWidth = frontWidth / 2;
     const halfRearWidth = rearWidth / 2;
-    const halfFrontLeftHeight = frontLeftHeight / 2;
-    const halfFrontRightHeight = frontRightHeight / 2;
-    const halfRearLeftHeight = rearLeftHeight / 2;
-    const halfRearRightHeight = rearRightHeight / 2;
-    const halfDepth = depth / 2;
     
     // Define vertices for the sloped trapezoid shape with front-to-back slope
     const vertices = new Float32Array([
         // Front face (wider)
-        -halfFrontWidth, -halfFrontLeftHeight, halfDepth,   // 0: front bottom left
-         halfFrontWidth, -halfFrontRightHeight, halfDepth,  // 1: front bottom right
-         halfFrontWidth,  halfFrontRightHeight, halfDepth,  // 2: front top right
-        -halfFrontWidth,  halfFrontLeftHeight, halfDepth,   // 3: front top left
+        -halfFrontWidth, 0, 0,   // 0: front bottom left
+         halfFrontWidth, 0, 0,  // 1: front bottom right
+         halfFrontWidth,  frontRightHeight, 0,  // 2: front top right
+        -halfFrontWidth,  frontLeftHeight, 0,   // 3: front top left
         
         // Rear face (narrower)
-        -halfRearWidth, -halfRearLeftHeight, -halfDepth,    // 4: rear bottom left
-         halfRearWidth, -halfRearRightHeight, -halfDepth,   // 5: rear bottom right
-         halfRearWidth,  halfRearRightHeight, -halfDepth,   // 6: rear top right
-        -halfRearWidth,  halfRearLeftHeight, -halfDepth,    // 7: rear top left
+        -halfRearWidth, 0, -depth,    // 4: rear bottom left
+         halfRearWidth, 0, -depth,   // 5: rear bottom right
+         halfRearWidth,  rearRightHeight, -depth,   // 6: rear top right
+        -halfRearWidth,  rearLeftHeight, -depth,    // 7: rear top left
     ]);
     
     // Define faces using indices
@@ -104,7 +101,7 @@ function createRamp(ramp_index: number): THREE.Group {
     const rearLeftHeight = frontLeftHeightAtXMargin - BACKWARD_SLOPE;
     const rearRightHeight = frontRightHeightAtXMargin - BACKWARD_SLOPE;
 
-    const geometry = createTrapezoidGeometry(frontWidth, rearWidth, frontLeftHeight, frontRightHeight, rearLeftHeight, rearRightHeight, RAMP_THICKNESS);
+    const geometry = createRampGeometry(frontWidth, rearWidth, frontLeftHeight, frontRightHeight, rearLeftHeight, rearRightHeight, RAMP_THICKNESS);
     const material = new THREE.MeshLambertMaterial({ 
         color: color,
         flatShading: true
@@ -124,31 +121,66 @@ function createRamp(ramp_index: number): THREE.Group {
     return group;
 }
 
-function initThreeJS(): void {
-    scene = new THREE.Scene();
+function createWalls(): THREE.Group {
+    const wallGroup = new THREE.Group();
+    
+    // Step 1: Create wall geometries
+    const wallZDepth = NUM_RAMPS * RAMP_THICKNESS * 2;
+    const wallYHeight = RAMP_HEIGHT + (RAMP_SLOPE * (NUM_RAMPS - 1)) + WALL_HEIGHT;
+    
+    // Left wall geometry (negative x dimension)
+    const leftWallGeometry = new THREE.BoxGeometry(-WALL_THICKNESS, wallYHeight, wallZDepth);
+    const leftWallMesh = new THREE.Mesh(leftWallGeometry);
+    
+    // Right wall geometry (positive x dimension)
+    const rightWallGeometry = new THREE.BoxGeometry(WALL_THICKNESS, wallYHeight, wallZDepth);
+    const rightWallMesh = new THREE.Mesh(rightWallGeometry);
+    
+    // Step 2: Rotate walls around Y axis
+    const rotationAngle = Math.atan((RAMP_WIDTH * (1 - RAMP_WIDTH_SHRINKAGE_RATIO) / 2) / (NUM_RAMPS * RAMP_THICKNESS));
+    
+    // leftWallMesh.rotation.y = rotationAngle;
+    // rightWallMesh.rotation.y = -rotationAngle;
+    
+    // Step 3: Move walls to outer surfaces
+    leftWallMesh.position.x = -RAMP_WIDTH;
+    rightWallMesh.position.x = RAMP_WIDTH;
+    
+    // Add walls to group
+    wallGroup.add(leftWallMesh);
+    wallGroup.add(rightWallMesh);
+    
+    return wallGroup;
+}
+
+export function createGameScene(containerId: string): { scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, animate: () => void } {
+    const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf0f0f0);
 
-    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
-    camera.position.set(0, 140, 110);
-    camera.lookAt(0, 20, -50);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+    camera.position.set(0, 180, 55);
+    camera.lookAt(0, 50, -100);
 
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(800, 600);
     
-    const gameBoard = document.getElementById('game-board');
-    if (gameBoard) {
-        gameBoard.appendChild(renderer.domElement);
+    const container = document.getElementById(containerId);
+    if (container) {
+        container.appendChild(renderer.domElement);
     }
 
-    ramps = [];
+    const ramps: THREE.Group[] = [];
     for (let i = 0; i < NUM_RAMPS; i++) {
         const ramp = createRamp(i);
-        ramp.position.setX(0);
-        ramp.position.setY(-25);
-        ramp.rotation.x = 0;
         ramps.push(ramp);
         scene.add(ramp);
     }
+
+    // Add wall system
+    // const wallSystem = createWallSystemCSG();
+    // wallSystem.position.setX(0);
+    // wallSystem.position.setY(-25);
+    // scene.add(wallSystem);
 
     const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
     scene.add(ambientLight);
@@ -157,12 +189,16 @@ function initThreeJS(): void {
     directionalLight.position.set(100, 100, 50);
     scene.add(directionalLight);
 
+    function animate(): void {
+        requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+    }
+
+    return { scene, camera, renderer, animate };
+}
+
+
+document.addEventListener('DOMContentLoaded', () => {
+    const { animate } = createGameScene('game-board');
     animate();
-}
-
-function animate(): void {
-    requestAnimationFrame(animate);
-    renderer.render(scene, camera);
-}
-
-document.addEventListener('DOMContentLoaded', initThreeJS);
+});

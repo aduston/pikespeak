@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pike's Peak - Debug View</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background: #1a1a1a;
+            color: white;
+        }
+        
+        .debug-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        .debug-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            z-index: 1000;
+        }
+        
+        .debug-info h3 {
+            margin: 0 0 10px 0;
+            color: #4CAF50;
+        }
+        
+        .debug-info p {
+            margin: 5px 0;
+        }
+        
+        .controls-info {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            z-index: 1000;
+        }
+        
+        .controls-info h4 {
+            margin: 0 0 8px 0;
+            color: #2196F3;
+        }
+        
+        .controls-info ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        
+        .controls-info li {
+            margin: 3px 0;
+        }
+        
+        #debug-canvas {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="debug-container">
+        <div class="debug-info">
+            <h3>🔧 Debug View</h3>
+            <p><strong>Scene:</strong> Pike's Peak Ramp System</p>
+            <p><strong>Objects:</strong> Ramps + Walls</p>
+            <p><strong>Helpers:</strong> Axes + Grid</p>
+            <p><strong>Camera:</strong> Interactive Orbit Controls</p>
+        </div>
+        
+        <div class="controls-info">
+            <h4>🎮 Controls</h4>
+            <ul>
+                <li><strong>Left Click + Drag:</strong> Rotate Camera</li>
+                <li><strong>Right Click + Drag:</strong> Pan Camera</li>
+                <li><strong>Scroll Wheel:</strong> Zoom In/Out</li>
+                <li><strong>Middle Click + Drag:</strong> Pan Camera</li>
+            </ul>
+        </div>
+        
+        <div id="debug-canvas"></div>
+    </div>
+    
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/examples/jsm/controls/OrbitControls.js": "./node_modules/three/examples/jsm/controls/OrbitControls.js"
+      }
+    }
+    </script>
+    <script type="module" src="dist/debug.js"></script>
+</body>
+</html>

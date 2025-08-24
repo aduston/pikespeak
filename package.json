@@ -10,7 +10,8 @@
     "start": "npm run build && npm run serve"
   },
   "dependencies": {
-    "three": "^0.165.0"
+    "three": "^0.165.0",
+    "three-csg-ts": "^1.0.0"
   },
   "devDependencies": {
     "@types/three": "^0.165.0",
