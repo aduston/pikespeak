@@ -1,6 +1,6 @@
 // Ramp dimensions and properties
 export const RAMP_THICKNESS = 30;
-export const RAMP_WIDTH = 250;
+export const RAMP_WIDTH = 280;
 export const RAMP_HEIGHT = 40;
 export const RAMP_WIDTH_SHRINKAGE_RATIO = 0.5;
 export const NUM_RAMPS = 8;

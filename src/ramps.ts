@@ -9,7 +9,7 @@ import {
     RampType
 } from './constants';
 
-const BACKWARD_SLOPE = 5;
+export const BACKWARD_SLOPE = 5;
 /**
  * Width difference between front and rear of each ramp divided by 2 - represents how much narrower
  * the rear is compared to the front, split evenly on both left and right sides
